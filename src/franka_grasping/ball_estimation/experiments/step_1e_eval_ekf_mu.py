@@ -162,7 +162,7 @@ def report(res, ids, mu_true, labs, title):
         tab[lab]["paired_vs_ekf19b_fit_h05"] = r
         print(f"    {lab:12s} {1000 * r['mean_diff']:+7.1f} [{1000 * r['mean_diff_ci'][0]:+6.1f},{1000 * r['mean_diff_ci'][1]:+6.1f}]"
               f"  Wilcoxon p {r['wilcoxon_p']:.1e}  better in {100 * r['a_better_frac']:3.0f}% of launches")
-    if phys.MISMATCH:
+    if phys.MISMATCH and "hindsight" in tab:
         ref = "hindsight"
         print("  gap closed = (ekf19b_fit - X) / (ekf19b_fit - hindsight), launch-mean h0.5:")
         for lab in labs:
