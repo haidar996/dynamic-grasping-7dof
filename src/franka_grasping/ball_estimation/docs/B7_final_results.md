@@ -6,6 +6,14 @@
 **Estimators:** ekf19b_fit (baseline), ekfmu_grid, ekfmu_h05, knet, ekfimm  
 **Primary endpoint:** ekfmu_h05 + ekfimm h0.5, Wilcoxon vs ekf19b_fit, Holm over 10 tests (5 conds × 2 ests)
 
+> **CORRECTION 2026-12-02 (step_7a_fix_primary_endpoint.py).** The Holm code was wrong (all adj_p = max raw p). Corrected, with the
+> pre-registered ONE-tailed test (estimator better): **matched 9/10** rejected (noise × ekfimm not: +1.3 mm); **mismatch 2/10**
+> (ekfmu_h05 ideal, all_real). Two-tailed: matched 10/10, mismatch 5/10, but 4 of those 5 are the estimator being WORSE.
+> Caveat: Wilcoxon tests location of the paired differences, not the mean. matched dsn × ekfmu_h05 is better on most launches
+> (r_rb +0.27) yet +13.7 mm worse in mean (heavy failure tail) → report the mean-diff bootstrap CI beside every Wilcoxon.
+> The adj p columns and the "Family" lines below are the OLD buggy values; corrected numbers are in `_primary_endpoint_holm` of both JSONs.
+> F-X1/F-X2 ("0/10, adj_p ≈ 0.63") are void. F-X4 is WRONG: in ARM=retrain the baseline noise (σ, q) is re-tuned on mismatch val (step_1e TUNED uses PSFX); it is not "fixed matched tuning".
+
 ---
 
 ## Matched Physics (500 launches)

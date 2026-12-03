@@ -76,11 +76,11 @@ def holm_correction(pvals):
     n = len(pvals)
     order = np.argsort(pvals)
     adj = np.zeros(n)
-    for rank, idx in enumerate(order):
-        adj[idx] = min(1.0, pvals[idx] * (n - rank))
-    # monotonicity
-    for rank in range(len(order) - 1, 0, -1):
-        adj[order[rank - 1]] = max(adj[order[rank - 1]], adj[order[rank]])
+    running = 0.0
+    for rank, idx in enumerate(order):          # step-down: cumulative max in ascending-p order
+        running = max(running, min(1.0, pvals[idx] * (n - rank)))
+        adj[idx] = running
+    # (fixed 2026-12-02: the old loop ran the max backwards and gave every test the largest raw p)
     return adj, adj < 0.05
 
 
