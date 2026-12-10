@@ -75,3 +75,18 @@ Expected duration: ~90 min each (confirmed from development render: 90.5 min for
 ## 6. B7 rule
 
 Run the final evaluation script **once**. Report every number it produces. Never re-run to pick a better result.
+
+---
+
+## 7. Amendments (recorded before the run they affect)
+
+**Amendment 1 (2026-12-10, user-approved): hindsight row and transfer arm on final test 1.**
+- *What:* (a) compute the hindsight bound for the final-test mismatch launches (`experiments/step_3d_hindsight_any.py`,
+  the same code and grid as dev Step A; verified to reproduce dev launches 2 and 4 exactly);
+  (b) re-run `PHYSICS=mismatch ARM=retrain step_5b_eval_final_test.py` **only to add the hindsight reference row**;
+  (c) run `ARM=transfer` (matched-tuned parameters on mismatch physics) as a new **secondary** arm, with no Holm family.
+- *Why it is not selection:* the evaluation is deterministic and every estimator keeps its frozen parameters, so all
+  existing retrain numbers must come out identical. Before overwriting, the old `final_test_eval_mismatch_retrain.json`
+  and `_errors.pkl.gz` are copied to `*_v1.*`, and the rerun is checked against them (every existing cell equal).
+  Any difference is reported, not hidden.
+- *Primary endpoint:* unchanged (same estimators, same family of 10 tests, Holm).

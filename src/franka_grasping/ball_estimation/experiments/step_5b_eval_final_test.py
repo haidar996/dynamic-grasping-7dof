@@ -34,8 +34,15 @@ from dataset import CONDITIONS, apply_condition
 SUFFIX_FT = "_mismatch" if phys.MISMATCH else ""
 RAW_FT    = root / "outputs" / f"final_test{SUFFIX_FT}"
 CORE      = ["ideal", "noise", "all_real", "all_plane", "dropout_silent_noisy"]
-KEEP_S1E  = ("ekf19b_fit", "ekfmu_grid", "ekfmu_h05", "knet")  # hindsight excluded: HS keyed to dev indices
 OUT, GEO  = S.OUT, S.GEO
+# Phase 3.4: hindsight only from a file computed on THIS data (step_3d); never S.HS (dev indices overlap 0..499).
+_HSF      = OUT / f"hindsight_{RAW_FT.name}.json"
+HS_FT     = {}
+if phys.MISMATCH and _HSF.exists():
+    _h = json.loads(_HSF.read_text())
+    assert _h["data"] == RAW_FT.name, f"{_HSF.name} was computed on {_h['data']}, not {RAW_FT.name}"
+    HS_FT = {int(k): v["ekf_pair"] for k, v in _h["launches"].items()}
+KEEP_S1E  = ("ekf19b_fit", "ekfmu_grid", "ekfmu_h05", "knet") + (("hindsight",) if HS_FT else ())
 
 
 def imm_params(cond):
@@ -65,7 +72,7 @@ def task(args):
     out = {}
     for lab, (name, kw) in estimators(cond).items():
         if lab == "hindsight":
-            kw = dict(kw, c=S.HS[i]["mu"], E=S.HS[i]["E"])
+            kw = dict(kw, c=HS_FT[i]["mu"], E=HS_FT[i]["E"])   # KeyError here = hindsight file incomplete
         out[lab] = evaluate(build(name, kw, rec), rec)
         out[lab]["diag"] = S.diagnostics(build(name, kw, rec), rec)
     return i, out, float(raw["phys_a0"] if phys.MISMATCH else rec["mu"])
@@ -170,7 +177,11 @@ def main():
             print(f"saved {cond} -> {jpath.name}", flush=True)
 
     # Primary endpoint (Holm) after all core conditions are present
-    if all(c in summ for c in CORE):
+    # Phase 3.3: the transfer arm is SECONDARY (not in the pre-registered Holm family) -> no primary endpoint there.
+    if S.ARM == "transfer":
+        summ["_note"] = "transfer arm (matched-tuned params on mismatch physics): secondary, no Holm primary endpoint"
+        jpath.write_text(json.dumps(summ, indent=1, default=float))
+    elif all(c in summ for c in CORE):
         ep = primary_endpoint_report(summ, test_ids, list(estimators(CORE[0])))
         summ["_primary_endpoint_holm"] = ep
         jpath.write_text(json.dumps(summ, indent=1, default=float))
