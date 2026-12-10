@@ -9,7 +9,7 @@ Outputs: outputs/knet_<cond>[_mismatch][_s<seed>].pt (best val weights) + output
 import os
 for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(v, "4")
-import sys, json, time, math
+import sys, json, time, math, fcntl
 from pathlib import Path
 import numpy as np
 import torch
@@ -66,14 +66,28 @@ def train(cond, seed, quick):
     print(f"[{cond} | {phys.PHYSICS} | seed {seed}] {len(tr_ids)} train / {len(va_ids)} val launches, c {c} E {E}, loaded in {time.time() - t0:.0f} s", flush=True)
     net = knet.GainNet()
     opt = torch.optim.Adam(net.parameters(), lr=LR)
-    with torch.no_grad():
-        _, rh, _ = knet.run_batch(net, va, c, E, GEO["L"], GEO["obs"])
-    best = dict(val_h05_mm=1000 * float(rh.mean()), epoch=0, state={k: v.clone() for k, v in net.state_dict().items()})
-    print(f"  epoch  0: val h0.5 {best['val_h05_mm']:.1f} mm (fixed gain K0)", flush=True)
-    hist, bad = [best["val_h05_mm"]], 0
+    sfx = phys.SUFFIX + (f"_s{seed}" if seed else "") + ("_quick" if quick else "")
+    wpath = root / "outputs" / f"knet_{cond}{sfx}.pt"
+    cpath = root / "outputs" / f"knet_{cond}{sfx}.ckpt"      # per-epoch checkpoint; deleted after the final save
     epochs = 2 if quick else EPOCHS
     B = len(tr_ids)
-    for ep in range(1, epochs + 1):
+    prev_min, start = 0.0, 1
+    if cpath.exists():
+        ck = torch.load(cpath, weights_only=False)
+        net.load_state_dict(ck["net"]); opt.load_state_dict(ck["opt"])
+        torch.set_rng_state(ck["torch_rng"]); np.random.set_state(ck["np_rng"])
+        best, hist, bad, prev_min, start = ck["best"], ck["hist"], ck["bad"], ck["minutes"], ck["epoch"] + 1
+        print(f"  RESUMED from {cpath.name}: epoch {ck['epoch']} done, best {best['val_h05_mm']:.1f} mm @ ep {best['epoch']}, bad {bad}", flush=True)
+    else:
+        with torch.no_grad():
+            _, rh, _ = knet.run_batch(net, va, c, E, GEO["L"], GEO["obs"])
+        best = dict(val_h05_mm=1000 * float(rh.mean()), epoch=0, state={k: v.clone() for k, v in net.state_dict().items()})
+        print(f"  epoch  0: val h0.5 {best['val_h05_mm']:.1f} mm (fixed gain K0)", flush=True)
+        hist, bad = [best["val_h05_mm"]], 0
+    t_run = time.time()
+    if bad >= PATIENCE:
+        start = epochs + 1                                    # checkpoint was written at the early-stop epoch
+    for ep in range(start, epochs + 1):
         te = time.time(); perm = torch.randperm(B); losses = []
         for i in range(0, B, BATCH):
             idx = perm[i:i + BATCH]
@@ -91,13 +105,17 @@ def train(cond, seed, quick):
             bad += 1
         print(f"  epoch {ep:2d}: train loss {1000 * np.mean(losses):.1f} mm  val h0.5 {vh:.1f} mm  now {1000 * float(rn.mean()):.1f}"
               f"  ({time.time() - te:.0f} s){'  *' if improved else ''}", flush=True)
+        tmp = cpath.with_suffix(".ckpt.tmp")
+        torch.save(dict(epoch=ep, net=net.state_dict(), opt=opt.state_dict(), best=best, hist=hist, bad=bad,
+                        torch_rng=torch.get_rng_state(), np_rng=np.random.get_state(),
+                        minutes=prev_min + (time.time() - t_run) / 60), tmp)
+        os.replace(tmp, cpath)                                # atomic: a kill mid-write never corrupts the checkpoint
         if bad >= PATIENCE:
             print(f"  early stop: no val gain for {PATIENCE} epochs", flush=True); break
-    sfx = phys.SUFFIX + (f"_s{seed}" if seed else "") + ("_quick" if quick else "")
-    wpath = root / "outputs" / f"knet_{cond}{sfx}.pt"
     torch.save(best["state"], wpath)
+    cpath.unlink(missing_ok=True)
     return dict(cond=cond, physics=phys.PHYSICS, seed=seed, c=c, E=E, best_epoch=best["epoch"], val_h05_mm=best["val_h05_mm"],
-                history_val_h05_mm=hist, epochs_run=len(hist) - 1, minutes=(time.time() - t0) / 60, weights=str(wpath.name),
+                history_val_h05_mm=hist, epochs_run=len(hist) - 1, minutes=prev_min + (time.time() - t_run) / 60, weights=str(wpath.name),
                 n_params=sum(p.numel() for p in net.parameters()))
 
 
@@ -109,11 +127,13 @@ def main():
     argv = [a for a in sys.argv[1:] if not a.startswith("--") and not (sys.argv[sys.argv.index(a) - 1] == "--seed")]
     conds = argv[0].split(",")
     jpath = phys.out_path("knet_train.json", phys.SUFFIX + ("_quick" if quick else ""))
-    out = json.loads(jpath.read_text()) if jpath.exists() else {}
     for cond in conds:
         r = train(cond, seed, quick)
-        out[f"{cond}" + (f"_s{seed}" if seed else "")] = r
-        jpath.write_text(json.dumps(out, indent=1))
+        with open(jpath.with_suffix(".lock"), "w") as lk:     # parallel runs share this JSON: lock + re-read before merge
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            out = json.loads(jpath.read_text()) if jpath.exists() else {}
+            out[f"{cond}" + (f"_s{seed}" if seed else "")] = r
+            jpath.write_text(json.dumps(out, indent=1))
         print(f"== {cond}: best epoch {r['best_epoch']}, val h0.5 {r['val_h05_mm']:.1f} mm, {r['minutes']:.1f} min, saved {r['weights']}\n", flush=True)
 
 
