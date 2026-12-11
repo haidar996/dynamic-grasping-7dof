@@ -6,6 +6,11 @@
 **Estimators:** ekf19b_fit (baseline), ekfmu_grid, ekfmu_h05, knet, ekfimm  
 **Primary endpoint:** ekfmu_h05 + ekfimm h0.5, Wilcoxon vs ekf19b_fit, Holm over 10 tests (5 conds × 2 ests)
 
+> **CORRECTION 2026-12-11.** The two absolute h0.5 tables in this file (written 2026-11-25) did NOT match the result JSONs
+> (e.g. matched all_real ekfmu_h05 was listed as 30 mm; the JSON launch-mean is 51 mm, median 45). They are regenerated below
+> from outputs/final_test_eval*.json. The paired differences in the Holm tables were always correct (e.g. 51.1 − 75.0 = −23.9).
+> Section 'Transfer arm' added (Amendment 1, docs/frozen_protocol.md §7).
+
 > **CORRECTION 2026-12-02 (step_7a_fix_primary_endpoint.py).** The Holm code was wrong (all adj_p = max raw p). Corrected, with the
 > pre-registered ONE-tailed test (estimator better): **matched 9/10** rejected (noise × ekfimm not: +1.3 mm); **mismatch 2/10**
 > (ekfmu_h05 ideal, all_real). Two-tailed: matched 10/10, mismatch 5/10, but 4 of those 5 are the estimator being WORSE.
@@ -18,15 +23,17 @@
 
 ## Matched Physics (500 launches)
 
-### h0.5 mean RMS (mm) — FINAL TEST
+### h0.5 (mm) — FINAL TEST, matched
+
+launch-mean of per-launch h0.5 RMS, [95% bootstrap CI], mm. Regenerated from outputs/*.json on 2026-12-11.
 
 | condition | ekf19b_fit | ekfmu_grid | ekfmu_h05 | knet | ekfimm |
-|-----------|------------|------------|-----------|------|--------|
-| ideal | 52 | 30 | 30 | 52 | 44 |
-| noise | 52 | 29 | 29 | 53 | 53 |
-| all_real | 54 | 30 | 30 | 56 | 46 |
-| all_plane | 55 | 28 | 28 | 59 | 46 |
-| dropout_silent_noisy | 52 | 65 | 66 | 48 | 40 |
+|---|---|---|---|---|---|
+| ideal | 53 [50,55] | 32 [30,35] | 31 [28,33] | 54 [51,57] | 44 [42,46] |
+| noise | 58 [55,60] | 37 [35,39] | 35 [33,37] | 59 [56,62] | 59 [56,62] |
+| all_real | 75 [72,78] | 52 [49,55] | 51 [48,55] | 78 [74,83] | 67 [64,70] |
+| all_plane | 64 [62,67] | 39 [37,41] | 38 [35,40] | 67 [63,71] | 56 [53,58] |
+| dropout_silent_noisy | 99 [92,106] | 102 [94,111] | 112 [97,127] | 81 [76,87] | 86 [79,94] |
 
 ### Primary Endpoint — Matched (Holm α=0.05)
 
@@ -59,15 +66,17 @@
 
 ## Mismatch Physics — ARM=retrain (500 launches, CORE 5 conditions)
 
-### h0.5 mean RMS (mm) — FINAL TEST MISMATCH
+### h0.5 (mm) — FINAL TEST MISMATCH, ARM=retrain (+ hindsight bound, Amendment 1)
 
-| condition | ekf19b_fit | ekfmu_grid | ekfmu_h05 | knet | ekfimm |
-|-----------|------------|------------|-----------|------|--------|
-| ideal | 52 | 51 | 53 | 50 | 53 |
-| noise | 54 | 54 | 53 | 52 | 54 |
-| all_real | 55 | 52 | 52 | 56 | 57 |
-| all_plane | 56 | 55 | 57 | 55 | 56 |
-| dropout_silent_noisy | 52 | 58 | 60 | 50 | 57 |
+launch-mean of per-launch h0.5 RMS, [95% bootstrap CI], mm. Regenerated from outputs/*.json on 2026-12-11.
+
+| condition | ekf19b_fit | ekfmu_grid | ekfmu_h05 | knet | ekfimm | hindsight |
+|---|---|---|---|---|---|---|
+| ideal | 52 [49,56] | 51 [48,55] | 53 [49,57] | 50 [47,54] | 53 [50,57] | 36 [33,39] |
+| noise | 56 [53,60] | 55 [52,59] | 56 [52,60] | 53 [50,57] | 56 [53,60] | 43 [40,46] |
+| all_real | 72 [68,76] | 71 [66,76] | 69 [65,73] | 69 [65,73] | 74 [69,79] | 54 [51,58] |
+| all_plane | 61 [58,65] | 60 [56,63] | 62 [58,66] | 60 [57,65] | 61 [58,65] | 45 [42,48] |
+| dropout_silent_noisy | 81 [75,88] | 85 [78,92] | 89 [82,96] | 74 [69,81] | 87 [81,93] | 66 [60,73] |
 
 ### Primary Endpoint — Mismatch (Holm α=0.05)
 
@@ -94,7 +103,25 @@
 
 **F-X3 (dropout degrades further):** Under mismatch + dropout, ekfmu_h05 is +7.5 mm worse and ekfimm is +5.4 mm worse than baseline. Mismatch-induced friction drift compounds the silent-dropout failure.
 
-**F-X4 (baseline robust):** ekf19b_fit, with fixed matched-physics tuning, performs equivalently under mismatch (52–56 mm range) — it simply has nothing to unlearn.
+**F-X4 (baseline robust):** ekf19b_fit, with fixed matched-physics tuning, performs about equally under mismatch (retrain 52–81 mm vs matched 53–99 mm; see corrected tables) — it simply has nothing to unlearn.
+
+---
+
+## Mismatch Physics — ARM=transfer (secondary arm, Amendment 1; no Holm family)
+
+Matched-tuned parameters run unchanged on mismatch physics. launch-mean of per-launch h0.5 RMS, [95% bootstrap CI], mm. Regenerated from outputs/*.json on 2026-12-11.
+
+| condition | ekf19b_fit | ekfmu_grid | ekfmu_h05 | knet | ekfimm | hindsight |
+|---|---|---|---|---|---|---|
+| ideal | 64 [60,68] | 105 [98,112] | 115 [106,123] | 66 [62,71] | 70 [66,74] | 36 [33,39] |
+| noise | 68 [65,72] | 125 [116,134] | 115 [107,124] | 70 [66,74] | 75 [71,79] | 43 [40,46] |
+| all_real | 88 [83,93] | 136 [127,146] | 126 [118,134] | 91 [85,96] | 90 [86,94] | 54 [51,58] |
+| all_plane | 76 [72,80] | 130 [121,141] | 130 [122,140] | 78 [73,83] | 78 [75,82] | 45 [42,48] |
+| dropout_silent_noisy | 101 [95,108] | 106 [99,114] | 133 [121,146] | 90 [84,96] | 96 [90,103] | 66 [60,73] |
+
+**F-T1:** the physics-richest filters break worst: EKF-μ 105–136 mm on 4/5 conditions (2–4× its retrain error, worse than the
+baseline's 64–88 mm). Baseline, IMM and KalmanNet lose ~10–20 mm vs matched. Retraining recovers most of the loss; no estimator
+reaches the hindsight bound (13–18 mm below every retrained filter).
 
 ---
 
